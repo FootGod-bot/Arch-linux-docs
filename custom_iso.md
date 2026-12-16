@@ -44,7 +44,7 @@ Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM.
 Open PowerShell as Administrator:
 
 ```powershell
-wsl --install archlinux
+wsl --install
 ```
 
 Restart Windows if prompted.
@@ -61,9 +61,19 @@ Set WSL2 as the default:
 wsl --set-default-version 2
 ```
 
-### 2. Confirm Arch Linux Is Installed Correctly
+### 2. Install Arch Linux
 
 [WINDOWS]
+
+```powershell
+wsl --install -d Arch
+```
+
+If the distribution isn't available:
+
+```powershell
+wsl --list --online
+```
 
 Verify the installation:
 
@@ -463,4 +473,193 @@ Add these entries:
 ["/etc/sudoers.d/liveuser"]="0:0:0440"
 ["/home/liveuser"]="1000:1000:0750"
 ["/home/liveuser/.bash_profile"]="1000:1000:0644"
-["/home/liveuser/.xinitrc"]="1000
+["/home/liveuser/.xinitrc"]="1000:1000:0644"
+["/home/liveuser/.jwmrc"]="1000:1000:0644"
+```
+
+Add them inside the existing array. Do not create a second array.
+
+---
+
+# Part 8 — Build the ISO
+
+## 1. Verify the profile
+
+[GENERAL]
+
+```bash
+ls ~/custom-iso
+```
+
+Check the packages:
+
+```bash
+cat ~/custom-iso/packages.x86_64
+```
+
+## 2. Build
+
+[GENERAL]
+
+```bash
+sudo mkarchiso -v \
+    -w ~/archiso-work \
+    -o ~/out \
+    ~/custom-iso
+```
+
+Wait for the build to finish.
+
+## 3. Verify the ISO
+
+[GENERAL]
+
+```bash
+ls -lh ~/out/
+```
+
+Calculate the checksum:
+
+```bash
+sha256sum ~/out/*.iso
+```
+
+---
+
+# Part 9 — Test the ISO
+
+## QEMU testing
+
+[LINUX]
+
+Install QEMU:
+
+```bash
+sudo pacman -S --needed qemu-desktop edk2-ovmf
+```
+
+Check the Archiso helper:
+
+```bash
+run_archiso -h
+```
+
+Launch the ISO:
+
+```bash
+run_archiso -i ~/out/YOUR_ISO.iso
+```
+
+Replace `YOUR_ISO.iso` with the generated filename.
+
+[WSL]
+
+QEMU may work through WSLg, but hardware acceleration and display integration can vary. Native Linux is recommended for reliable testing.
+
+## Testing checklist
+
+- [ ] ISO boots successfully.
+- [ ] Automatic login works.
+- [ ] JWM launches.
+- [ ] Start menu opens.
+- [ ] Firefox launches.
+- [ ] PCManFM launches.
+- [ ] XTerm launches.
+- [ ] NetworkManager starts.
+- [ ] NetworkManager applet appears.
+- [ ] Network connection controls work.
+- [ ] Reboot works.
+- [ ] Shutdown works.
+
+---
+
+# Part 10 — Copy to Ventoy
+
+## Windows / WSL
+
+[WSL]
+
+Copy the ISO to Windows Downloads:
+
+```bash
+cp ~/out/*.iso /mnt/c/Users/WINDOWS_USERNAME/Downloads/
+```
+
+Replace `WINDOWS_USERNAME` with your Windows account folder.
+
+Open File Explorer and copy the ISO onto the Ventoy data partition.
+
+## Native Linux
+
+[LINUX]
+
+Identify the USB:
+
+```bash
+lsblk
+```
+
+Mount the Ventoy data partition:
+
+```bash
+sudo mkdir -p /mnt/ventoy
+sudo mount /dev/sdX1 /mnt/ventoy
+```
+
+Replace `/dev/sdX1` with the correct partition.
+
+Copy:
+
+```bash
+sudo cp ~/out/*.iso /mnt/ventoy/
+sync
+```
+
+Unmount:
+
+```bash
+sudo umount /mnt/ventoy
+```
+
+---
+
+# Troubleshooting
+
+| Problem | Possible solution |
+|---|---|
+| ISO build fails | Inspect the first actual error |
+| WSL mount failure | Try native Arch Linux |
+| JWM doesn't launch | Check `.xinitrc` and Xorg |
+| Firefox doesn't launch | Check package installation and logs |
+| PCManFM doesn't launch | Check package installation |
+| No network icon | Check NetworkManager and `nm-applet` |
+| NetworkManager doesn't start | Check systemd service activation |
+| Start menu doesn't open | Check `.jwmrc` XML syntax |
+| Permission errors | Verify `profiledef.sh` |
+| ISO doesn't boot | Check BIOS/UEFI boot settings |
+
+---
+
+# Future Improvements
+
+- [ ] Custom wallpaper
+- [ ] Custom JWM theme
+- [ ] Stream OS branding
+- [ ] Tailscale integration
+- [ ] Sunshine/Moonlight integration
+- [ ] Additional system utilities
+- [ ] Automated ISO versioning
+- [ ] Automated build script
+- [ ] First-boot setup wizard
+
+---
+
+# References
+
+- https://github.com/archlinux/archiso
+- https://wiki.archlinux.org/title/Archiso
+- https://wiki.archlinux.org/title/NetworkManager
+- https://joewing.net/projects/jwm/
+- https://learn.microsoft.com/windows/wsl/
+
+**End of guide.**
