@@ -1,6 +1,6 @@
 # Building a Custom Arch Linux ISO with JWM
 
-Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM.
+Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM, with full clipboard support.
 
 ## Included features
 
@@ -13,6 +13,10 @@ Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM.
 - PCManFM file manager
 - XTerm terminal
 - NetworkManager system tray applet
+- Parcellite clipboard manager
+- Clipboard history
+- Standard graphical copy/paste
+- XTerm copy/paste keyboard shortcuts
 - Automatic login
 - Automatic desktop startup
 - Writable live-session overlay
@@ -188,6 +192,7 @@ Add the following packages:
 ```text
 xorg-server
 xorg-xinit
+xorg-xrdb
 jwm
 mesa
 ttf-dejavu
@@ -196,6 +201,7 @@ pcmanfm
 firefox
 network-manager-applet
 networkmanager
+parcellite
 sudo
 ```
 
@@ -205,6 +211,7 @@ sudo
 |---|---|
 | xorg-server | X11 display server |
 | xorg-xinit | Starts Xorg |
+| xorg-xrdb | Loads X11 resource configurations |
 | jwm | Window manager, taskbar, and Start menu |
 | mesa | Graphics support |
 | ttf-dejavu | Fonts |
@@ -213,6 +220,7 @@ sudo
 | firefox | Web browser |
 | network-manager-applet | Graphical network tray applet |
 | networkmanager | Network connection management |
+| parcellite | Clipboard manager and history |
 | sudo | Administrative commands |
 
 Save with `Ctrl+O`, Enter, and exit with `Ctrl+X`.
@@ -333,9 +341,18 @@ Create `.xinitrc`:
 
 ```bash
 cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.xinitrc
+# Load X11 application resources.
+xrdb -merge ~/.Xresources
+
+# Start clipboard manager.
+parcellite &
+
+# Start JWM.
 exec jwm
 EOF
 ```
+
+This loads the X11 clipboard configuration and starts Parcellite automatically before JWM.
 
 ## 3. Enable NetworkManager
 
@@ -344,14 +361,10 @@ EOF
 Create the systemd preset directory:
 
 ```bash
-mkdir -p ~/custom-iso/airootfs/etc/systemd/system
+mkdir -p ~/custom-iso/airootfs/etc/systemd/system-preset
 ```
 
 Create a preset file:
-
-```bash
-mkdir -p ~/custom-iso/airootfs/etc/systemd/system-preset
-```
 
 ```bash
 cat << 'EOF' > ~/custom-iso/airootfs/etc/systemd/system-preset/50-networkmanager.preset
@@ -361,11 +374,67 @@ EOF
 
 This enables NetworkManager when systemd processes its presets during the live system startup.
 
-The tray applet will be started by the desktop session in the next step.
+The tray applet will be started by the desktop session through JWM.
 
 ---
 
-# Part 6 — Configure JWM
+# Part 6 — Configure clipboard support
+
+## 1. Create the X11 resource configuration
+
+[GENERAL]
+
+Create:
+
+```bash
+nano ~/custom-iso/airootfs/home/liveuser/.Xresources
+```
+
+Add:
+
+```text
+! Enable XTerm selection to use the standard clipboard.
+XTerm*selectToClipboard: true
+
+! Configure familiar copy and paste shortcuts.
+XTerm*VT100.Translations: #override \
+    Ctrl Shift <KeyPress> C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <KeyPress> V: insert-selection(CLIPBOARD)
+```
+
+This configures XTerm to use the standard CLIPBOARD selection.
+
+## 2. Configure Parcellite
+
+Parcellite automatically starts through `.xinitrc`.
+
+Its responsibilities include:
+
+- Keeping clipboard history.
+- Preserving copied text when the original application closes.
+- Allowing previously copied text to be retrieved.
+- Providing a clipboard history interface.
+
+You can configure its history size, keyboard shortcuts, and other preferences through its graphical preferences interface.
+
+**Note:** Parcellite provides clipboard history. It is not required for ordinary Ctrl+C / Ctrl+V between Firefox and PCManFM.
+
+## 3. Clipboard shortcuts
+
+Your desktop will use these shortcuts:
+
+| Application | Copy | Paste |
+|---|---|---|
+| Firefox | Ctrl+C | Ctrl+V |
+| PCManFM | Ctrl+C | Ctrl+V |
+| XTerm | Ctrl+Shift+C | Ctrl+Shift+V |
+| Other GTK applications | Ctrl+C | Ctrl+V |
+
+For XTerm, selecting text with your mouse also copies it to the standard clipboard.
+
+---
+
+# Part 7 — Configure JWM
 
 ## 1. Create the JWM configuration
 
@@ -433,6 +502,7 @@ The menu will contain:
 | Shutdown | `sudo systemctl poweroff` |
 
 The bottom taskbar contains:
+
 - Start button
 - Running application list
 - NetworkManager applet
@@ -442,20 +512,33 @@ The bottom taskbar contains:
 
 [GENERAL]
 
+The `.xinitrc` configuration starts JWM, but the NetworkManager applet needs to be launched separately.
+
 Update `.xinitrc`:
 
 ```bash
 cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.xinitrc
+# Load X11 application resources.
+xrdb -merge ~/.Xresources
+
+# Start clipboard manager.
+parcellite &
+
+# Start NetworkManager applet.
 nm-applet &
+
+# Start JWM.
 exec jwm
 EOF
 ```
 
-This launches the NetworkManager tray applet alongside JWM.
+This launches both Parcellite and the NetworkManager applet alongside JWM.
+
+The JWM tray's Swallow configuration integrates the NetworkManager applet.
 
 ---
 
-# Part 7 — Set file permissions
+# Part 8 — Set file permissions
 
 [GENERAL]
 
@@ -475,13 +558,14 @@ Add these entries:
 ["/home/liveuser/.bash_profile"]="1000:1000:0644"
 ["/home/liveuser/.xinitrc"]="1000:1000:0644"
 ["/home/liveuser/.jwmrc"]="1000:1000:0644"
+["/home/liveuser/.Xresources"]="1000:1000:0644"
 ```
 
 Add them inside the existing array. Do not create a second array.
 
 ---
 
-# Part 8 — Build the ISO
+# Part 9 — Build the ISO
 
 ## 1. Verify the profile
 
@@ -495,6 +579,18 @@ Check the packages:
 
 ```bash
 cat ~/custom-iso/packages.x86_64
+```
+
+Check the clipboard configuration:
+
+```bash
+cat ~/custom-iso/airootfs/home/liveuser/.Xresources
+```
+
+Check the startup configuration:
+
+```bash
+cat ~/custom-iso/airootfs/home/liveuser/.xinitrc
 ```
 
 ## 2. Build
@@ -526,7 +622,7 @@ sha256sum ~/out/*.iso
 
 ---
 
-# Part 9 — Test the ISO
+# Part 10 — Test the ISO
 
 ## QEMU testing
 
@@ -571,9 +667,21 @@ QEMU may work through WSLg, but hardware acceleration and display integration ca
 - [ ] Reboot works.
 - [ ] Shutdown works.
 
+### Clipboard testing checklist
+
+- [ ] Copy text in Firefox using Ctrl+C.
+- [ ] Paste text in Firefox using Ctrl+V.
+- [ ] Copy text from Firefox and paste into PCManFM's filename field.
+- [ ] Copy text from PCManFM and paste into Firefox.
+- [ ] Copy text from XTerm using Ctrl+Shift+C.
+- [ ] Paste text into XTerm using Ctrl+Shift+V.
+- [ ] Copy text and close its original application.
+- [ ] Verify the copied text remains available through Parcellite.
+- [ ] Verify clipboard history can retrieve previous entries.
+
 ---
 
-# Part 10 — Copy to Ventoy
+# Part 11 — Copy to Ventoy
 
 ## Windows / WSL
 
@@ -628,7 +736,7 @@ sudo umount /mnt/ventoy
 | Problem | Possible solution |
 |---|---|
 | ISO build fails | Inspect the first actual error |
-| WSL mount failure | Try native Arch Linux |
+| WSL mount failure | Try native Arch Linux, even if its in a vm |
 | JWM doesn't launch | Check `.xinitrc` and Xorg |
 | Firefox doesn't launch | Check package installation and logs |
 | PCManFM doesn't launch | Check package installation |
@@ -637,20 +745,11 @@ sudo umount /mnt/ventoy
 | Start menu doesn't open | Check `.jwmrc` XML syntax |
 | Permission errors | Verify `profiledef.sh` |
 | ISO doesn't boot | Check BIOS/UEFI boot settings |
-
----
-
-# Future Improvements
-
-- [ ] Custom wallpaper
-- [ ] Custom JWM theme
-- [ ] Stream OS branding
-- [ ] Tailscale integration
-- [ ] Sunshine/Moonlight integration
-- [ ] Additional system utilities
-- [ ] Automated ISO versioning
-- [ ] Automated build script
-- [ ] First-boot setup wizard
+| Clipboard doesn't work | Check X11 and application clipboard support |
+| XTerm copy doesn't work | Check `.Xresources` and `xrdb` |
+| Parcellite doesn't start | Run `parcellite` manually and inspect errors |
+| Clipboard history disappears | Check Parcellite is running |
+| XTerm shortcuts don't work | Check XTerm translation resource syntax |
 
 ---
 
@@ -659,6 +758,9 @@ sudo umount /mnt/ventoy
 - https://github.com/archlinux/archiso
 - https://wiki.archlinux.org/title/Archiso
 - https://wiki.archlinux.org/title/NetworkManager
+- https://wiki.archlinux.org/title/Clipboard
+- https://wiki.archlinux.org/title/Xterm
+- https://archlinux.org/packages/extra/x86_64/parcellite/
 - https://joewing.net/projects/jwm/
 - https://learn.microsoft.com/windows/wsl/
 
