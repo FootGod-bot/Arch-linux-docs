@@ -1,6 +1,6 @@
 # Building a Custom Arch Linux ISO with JWM
 
-Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM, with full clipboard support.
+Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM, with desktop icons, file-manager integration, and full clipboard support.
 
 ## Included features
 
@@ -11,6 +11,8 @@ Build a lightweight, Windows-style Arch Linux live ISO using Archiso and JWM, wi
 - System clock
 - Firefox web browser
 - PCManFM file manager
+- Traditional desktop icons linked to `~/Desktop`
+- Desktop wallpaper and preferences
 - XTerm terminal
 - NetworkManager system tray applet
 - Parcellite clipboard manager
@@ -216,7 +218,7 @@ sudo
 | mesa | Graphics support |
 | ttf-dejavu | Fonts |
 | xterm | Terminal |
-| pcmanfm | File manager |
+| pcmanfm | File manager and desktop manager |
 | firefox | Web browser |
 | network-manager-applet | Graphical network tray applet |
 | networkmanager | Network connection management |
@@ -285,7 +287,31 @@ d /home/liveuser 0750 liveuser liveuser -
 EOF
 ```
 
-## 3. Configure passwordless sudo
+## 3. Create the desktop folder
+
+[GENERAL]
+
+Create the desktop directory:
+
+```bash
+mkdir -p ~/custom-iso/airootfs/home/liveuser/Desktop
+```
+
+Configure the XDG desktop directory:
+
+```bash
+mkdir -p ~/custom-iso/airootfs/home/liveuser/.config
+```
+
+```bash
+cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.config/user-dirs.dirs
+XDG_DESKTOP_DIR="$HOME/Desktop"
+EOF
+```
+
+This makes PCManFM use the live user's `~/Desktop` folder for desktop icons.
+
+## 4. Configure passwordless sudo
 
 [GENERAL]
 
@@ -337,7 +363,11 @@ fi
 EOF
 ```
 
-Create `.xinitrc`:
+## 3. Configure `.xinitrc`
+
+[GENERAL]
+
+Create:
 
 ```bash
 cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.xinitrc
@@ -347,14 +377,32 @@ xrdb -merge ~/.Xresources
 # Start clipboard manager.
 parcellite &
 
+# Start NetworkManager applet.
+nm-applet &
+
+# Start PCManFM desktop manager.
+pcmanfm --desktop &
+
 # Start JWM.
 exec jwm
 EOF
 ```
 
-This loads the X11 clipboard configuration and starts Parcellite automatically before JWM.
+**Important: PCManFM must run in the background.**
 
-## 3. Enable NetworkManager
+The `&` is required. Without it, PCManFM will block the rest of the startup script.
+
+Starting PCManFM with `--desktop`:
+
+- Draws desktop icons.
+- Uses `~/Desktop` as the desktop folder.
+- Provides desktop wallpaper management.
+- Allows desktop preferences to be opened.
+- Runs alongside JWM without replacing the window manager.
+
+The desktop manager must be running before opening its preferences.
+
+## 4. Enable NetworkManager
 
 [GENERAL]
 
@@ -374,7 +422,7 @@ EOF
 
 This enables NetworkManager when systemd processes its presets during the live system startup.
 
-The tray applet will be started by the desktop session through JWM.
+The tray applet is started through `.xinitrc`.
 
 ---
 
@@ -421,8 +469,6 @@ You can configure its history size, keyboard shortcuts, and other preferences th
 
 ## 3. Clipboard shortcuts
 
-Your desktop will use these shortcuts:
-
 | Application | Copy | Paste |
 |---|---|---|
 | Firefox | Ctrl+C | Ctrl+V |
@@ -458,8 +504,8 @@ cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.jwmrc
 
         <Restart label="Restart JWM"/>
         <Exit label="Exit" confirm="true"/>
-        <Program label="Reboot">sudo systemctl reboot</Program>
-        <Program label="Shutdown">sudo systemctl poweroff</Program>
+        <Program label="Reboot">systemctl reboot</Program>
+        <Program label="Shutdown">systemctl poweroff</Program>
     </RootMenu>
 
     <Tray x="0" y="-1" height="30" autohide="off">
@@ -469,10 +515,6 @@ cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.jwmrc
         <TaskList maxwidth="200"/>
 
         <Dock/>
-
-        <Swallow name="nm-applet" width="24">
-            nm-applet
-        </Swallow>
 
         <Clock format="%H:%M"/>
 
@@ -488,8 +530,6 @@ EOF
 
 ### Start menu layout
 
-The menu will contain:
-
 | Menu entry | Command |
 |---|---|
 | Firefox | `firefox` |
@@ -498,8 +538,8 @@ The menu will contain:
 | Network Manager | `nm-connection-editor` |
 | Restart JWM | Built-in JWM action |
 | Exit | Built-in JWM action |
-| Reboot | `sudo systemctl reboot` |
-| Shutdown | `sudo systemctl poweroff` |
+| Reboot | `systemctl reboot` |
+| Shutdown | `systemctl poweroff` |
 
 The bottom taskbar contains:
 
@@ -508,33 +548,64 @@ The bottom taskbar contains:
 - NetworkManager applet
 - Clock
 
-## 2. Start the network applet
+## 2. Configure the JWM tray
+
+The `<Dock/>` element provides the system tray for applications such as NetworkManager.
+
+The NetworkManager applet is launched through `.xinitrc`:
+
+```bash
+nm-applet &
+```
+
+**Do not use a `<Swallow>` block for `nm-applet`.** The native JWM dock handles its system tray icon.
+
+## 3. Configure PCManFM desktop preferences
 
 [GENERAL]
 
-The `.xinitrc` configuration starts JWM, but the NetworkManager applet needs to be launched separately.
+PCManFM needs to be running before its desktop preferences can be opened.
 
-Update `.xinitrc`:
+During a live session, run:
 
 ```bash
-cat << 'EOF' > ~/custom-iso/airootfs/home/liveuser/.xinitrc
-# Load X11 application resources.
-xrdb -merge ~/.Xresources
-
-# Start clipboard manager.
-parcellite &
-
-# Start NetworkManager applet.
-nm-applet &
-
-# Start JWM.
-exec jwm
-EOF
+mkdir -p ~/Desktop
+pcmanfm --desktop &
 ```
 
-This launches both Parcellite and the NetworkManager applet alongside JWM.
+Then open:
 
-The JWM tray's Swallow configuration integrates the NetworkManager applet.
+```bash
+pcmanfm --desktop-pref
+```
+
+Configure:
+
+- Desktop wallpaper.
+- Desktop icon visibility.
+- Icon size.
+- Desktop appearance.
+- Right-click menu behavior.
+
+**Important:** The desktop manager must remain running in the background. If you open desktop preferences before starting it, PCManFM may report:
+
+`Desktop manager is not active`
+
+The background command fixes this.
+
+### Right-click menu
+
+When using PCManFM as the desktop manager, its right-click menu may replace the JWM root menu.
+
+In PCManFM desktop preferences, enable:
+
+**Show menus provided by window managers when desktop is clicked.**
+
+This allows JWM's root menu to remain accessible.
+
+### Wallpaper
+
+Once PCManFM controls the desktop surface, configure the wallpaper through PCManFM's desktop preferences rather than relying on JWM's `<Background>` setting.
 
 ---
 
@@ -555,6 +626,9 @@ Add these entries:
 ```bash
 ["/etc/sudoers.d/liveuser"]="0:0:0440"
 ["/home/liveuser"]="1000:1000:0750"
+["/home/liveuser/Desktop"]="1000:1000:0755"
+["/home/liveuser/.config"]="1000:1000:0755"
+["/home/liveuser/.config/user-dirs.dirs"]="1000:1000:0644"
 ["/home/liveuser/.bash_profile"]="1000:1000:0644"
 ["/home/liveuser/.xinitrc"]="1000:1000:0644"
 ["/home/liveuser/.jwmrc"]="1000:1000:0644"
@@ -591,6 +665,18 @@ Check the startup configuration:
 
 ```bash
 cat ~/custom-iso/airootfs/home/liveuser/.xinitrc
+```
+
+Check the desktop configuration:
+
+```bash
+cat ~/custom-iso/airootfs/home/liveuser/.config/user-dirs.dirs
+```
+
+Check the JWM configuration:
+
+```bash
+cat ~/custom-iso/airootfs/home/liveuser/.jwmrc
 ```
 
 ## 2. Build
@@ -660,6 +746,10 @@ QEMU may work through WSLg, but hardware acceleration and display integration ca
 - [ ] Start menu opens.
 - [ ] Firefox launches.
 - [ ] PCManFM launches.
+- [ ] Desktop icons appear.
+- [ ] Desktop icons link to `~/Desktop`.
+- [ ] Desktop wallpaper preferences open.
+- [ ] Desktop right-click menu works.
 - [ ] XTerm launches.
 - [ ] NetworkManager starts.
 - [ ] NetworkManager applet appears.
@@ -736,10 +826,15 @@ sudo umount /mnt/ventoy
 | Problem | Possible solution |
 |---|---|
 | ISO build fails | Inspect the first actual error |
-| WSL mount failure | Try native Arch Linux, even if its in a vm |
+| WSL mount failure | Try native Arch Linux, even if it's in a VM |
 | JWM doesn't launch | Check `.xinitrc` and Xorg |
 | Firefox doesn't launch | Check package installation and logs |
 | PCManFM doesn't launch | Check package installation |
+| Desktop icons don't appear | Check `pcmanfm --desktop` and `~/Desktop` |
+| Desktop manager is not active | Run `pcmanfm --desktop &` before opening preferences |
+| Desktop preferences won't open | Make sure PCManFM's desktop manager is running |
+| Wallpaper doesn't change | Use `pcmanfm --desktop-pref` |
+| Desktop right-click menu is missing | Enable the window-manager menu option in PCManFM preferences |
 | No network icon | Check NetworkManager and `nm-applet` |
 | NetworkManager doesn't start | Check systemd service activation |
 | Start menu doesn't open | Check `.jwmrc` XML syntax |
